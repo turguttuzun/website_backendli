@@ -1,0 +1,13 @@
+{
+  "name": "la-vigne",
+  "version": "1.0.0",
+  "private": true,
+  "description": "La Vigne ürün kataloğu ve admin paneli",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --env-file=.env.example server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "engines": { "node": "22.x" }
+}

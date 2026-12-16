@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0a2a1f">
+  <title>Ürün paneli | La Vigne</title>
+  <link rel="icon" href="/assets/logo.webp">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Marcellus&display=swap">
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body>
+  <main id="login" class="login" hidden>
+    <form id="login-form">
+      <h1>Ürün paneli</h1>
+      <label for="password">Şifre</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <p class="error" id="login-error" role="alert"></p>
+      <button class="primary" type="submit">Giriş yap</button>
+    </form>
+  </main>
+
+  <div id="panel" hidden>
+    <header class="top">
+      <h1>Ürünler</h1>
+      <a href="/" target="_blank" rel="noopener">Siteyi aç</a>
+      <button class="plain" id="logout" type="button">Çıkış</button>
+    </header>
+    <main class="list-page">
+      <p class="warning" id="storage-warning" hidden>Kalıcı disk bağlı değil. Eklediğiniz ürünler bir sonraki yayında silinir. Railway’de projeye bir Volume ekleyin.</p>
+      <div class="tools">
+        <input id="search" type="search" placeholder="Ürün ara" aria-label="Ürün ara">
+        <button class="primary" id="add" type="button">Ürün ekle</button>
+      </div>
+      <div id="list"></div>
+    </main>
+    <p class="toast" id="toast" role="status"></p>
+  </div>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="product-form" novalidate>
+      <header>
+        <h2 id="editor-title">Ürün ekle</h2>
+        <button class="plain" id="close" type="button">Vazgeç</button>
+      </header>
+      <div class="fields">
+        <div class="photo-field">
+          <div class="frame" id="frame">
+            <canvas id="canvas" width="960" height="1200" aria-label="Fotoğraf önizlemesi"></canvas>
+            <span class="guide" id="guide" hidden></span>
+            <p id="photo-empty">Henüz fotoğraf yok</p>
+          </div>
+          <label class="file-button" for="file">Fotoğraf seç veya çek</label>
+          <input class="file-input" id="file" type="file" accept="image/jpeg,image/png,image/webp">
+          <div id="crop" hidden>
+            <label for="zoom">Yakınlaştır</label>
+            <input id="zoom" type="range" min="1" max="3" step="0.01" value="1">
+            <p class="hint">Fotoğrafı sürükleyerek ayarlayın. Raf kenarını çizgiye getirirseniz ürün sitedeki rafla aynı hizada durur.</p>
+          </div>
+        </div>
+        <div class="text-fields">
+          <label for="name">Ürün adı</label>
+          <input id="name" maxlength="100" autocomplete="off" required>
+
+          <label for="category">Kategori</label>
+          <select id="category"></select>
+          <div id="new-category-field" hidden>
+            <label for="new-category">Yeni kategorinin adı</label>
+            <input id="new-category" maxlength="50" autocomplete="off">
+          </div>
+
+          <label for="size">Boy veya gramaj <span>(isteğe bağlı)</span></label>
+          <input id="size" maxlength="60" placeholder="Örnek: 300 g, Büyük boy" autocomplete="off">
+
+          <label for="brand">Marka <span>(isteğe bağlı)</span></label>
+          <input id="brand" maxlength="60" autocomplete="off">
+
+          <label for="description">Açıklama <span>(isteğe bağlı)</span></label>
+          <textarea id="description" maxlength="600" rows="4"></textarea>
+
+          <label class="check"><input id="visible" type="checkbox" checked> Sitede göster</label>
+          <button class="danger" id="delete" type="button" hidden>Ürünü sil</button>
+        </div>
+      </div>
+      <footer>
+        <p class="error" id="form-error" role="alert"></p>
+        <button class="primary" id="save" type="submit">Kaydet</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>

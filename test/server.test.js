@@ -73,6 +73,35 @@ test("ekle, gizle, fotoğraf değiştir, sil; yeniden başlatınca veriler durur
   assert.equal(fs.readdirSync(path.join(dir, "foto")).length, 0);
 });
 
+test("fiyatlar boş başlar, tek tek ve toplu girilir", async () => {
+  assert.ok((await publicProducts()).every(p => p.price === null));
+  const product = { name: "Fiyatlı", category: "Yeni", photo: jpeg };
+  assert.equal((await call("POST", "/api/urunler", { ...product, price: "on lira" })).status, 400);
+  const { id } = await (await call("POST", "/api/urunler", { ...product, price: "1.250,50 TL" })).json();
+  const price = async pid => (await publicProducts()).find(p => p.id === pid).price;
+  assert.equal(await price(id), 125050);
+
+  // Ürün düzenlenince fiyat silinebilir.
+  assert.equal((await call("PUT", `/api/urunler/${id}`, { ...product, photo: undefined, price: "" })).status, 200);
+  assert.equal(await price(id), null);
+
+  const cases = [["125", 12500], ["125,5", 12550], ["12.5", 1250], ["1.250", 125000], ["₺ 99", 9900]];
+  for (const [text, kurus] of cases) {
+    assert.equal((await call("PUT", "/api/fiyatlar", { prices: [{ id: 1, price: text }] })).status, 200, text);
+    assert.equal(await price(1), kurus, text);
+  }
+
+  // Biri hatalıysa hiçbiri kaydedilmez ve hata ürünün adını söyler.
+  const bad = await call("PUT", "/api/fiyatlar", { prices: [{ id: 2, price: "50" }, { id: 3, price: "-5" }] });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /Küçük boy/);
+  assert.equal(await price(2), null);
+  assert.equal((await call("PUT", "/api/fiyatlar", { prices: [{ id: 2, price: "50" }, { id: 3, price: "" }] })).status, 200);
+  assert.equal(await price(2), 5000);
+  assert.equal((await call("PUT", "/api/fiyatlar", { prices: [{ id: 2, price: "1" }] }, { Cookie: "" })).status, 401);
+  assert.equal((await call("DELETE", `/api/urunler/${id}`)).status, 200);
+});
+
 test("çok sayıda hatalı şifre engellenir", async () => {
   let status;
   for (let i = 0; i < 11; i++) status = (await call("POST", "/api/giris", { password: "yanlis" })).status;

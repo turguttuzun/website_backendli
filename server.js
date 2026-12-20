@@ -52,6 +52,10 @@ if (db.prepare("PRAGMA user_version").get().user_version === 0) {
   seed.forEach((p, i) => add.run(p.id, p.name, p.size, p.brand, p.category, p.description, p.card, p.photo, i + 1));
   db.exec("PRAGMA user_version = 1; COMMIT");
 }
+// Sürüm 2: fiyat alanı (kuruş cinsinden). Mevcut ürünlerde boş kalır, panelden girilir.
+if (db.prepare("PRAGMA user_version").get().user_version === 1) {
+  db.exec("BEGIN; ALTER TABLE products ADD COLUMN price INTEGER; PRAGMA user_version = 2; COMMIT");
+}
 
 const listAll = () => db.prepare("SELECT * FROM products ORDER BY position, id").all()
   .map(row => ({ ...row, visible: row.visible === 1 }));
@@ -155,6 +159,19 @@ async function login(req, res) {
 
 /* ---------- Ürün işlemleri ---------- */
 
+// "125", "125,50", "1.250", "1.250,50 TL" gibi yazımları kuruşa çevirir; boşsa fiyat yok demektir.
+function parsePrice(value, label) {
+  if (value === null || value === undefined) return null;
+  let text = String(value).replace(/₺|tl|try|\s/gi, "");
+  if (!text) return null;
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(text)) text = text.replace(/\./g, "").replace(",", ".");
+  else if (/^\d+(,\d{1,2})?$/.test(text)) text = text.replace(",", ".");
+  else if (!/^\d+(\.\d{1,2})?$/.test(text)) throw new HttpError(400, `${label} fiyatı anlaşılamadı. Örnek: 125 veya 125,50`);
+  const kurus = Math.round(Number(text) * 100);
+  if (kurus <= 0 || kurus > 10_000_000_00) throw new HttpError(400, `${label} fiyatı geçerli değil.`);
+  return kurus;
+}
+
 function cleanProduct(body) {
   const text = (key, label, max, required) => {
     const value = typeof body[key] === "string" ? body[key].trim() : "";
@@ -168,7 +185,8 @@ function cleanProduct(body) {
     size: text("size", "Boy / gramaj", 60),
     brand: text("brand", "Marka", 60),
     description: text("description", "Açıklama", 600),
-    visible: body.visible === false ? 0 : 1
+    visible: body.visible === false ? 0 : 1,
+    price: parsePrice(body.price, "Ürünün")
   };
 }
 
@@ -193,9 +211,9 @@ async function createProduct(req, res) {
   if (!body.photo) throw new HttpError(400, "Fotoğraf seçin.");
   const photo = savePhoto(body.photo);
   try {
-    const { lastInsertRowid } = db.prepare(`INSERT INTO products (name, size, brand, category, description, card, photo, visible, position)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM products))`)
-      .run(p.name, p.size, p.brand, p.category, p.description, photo, photo, p.visible);
+    const { lastInsertRowid } = db.prepare(`INSERT INTO products (name, size, brand, category, description, card, photo, visible, price, position)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM products))`)
+      .run(p.name, p.size, p.brand, p.category, p.description, photo, photo, p.visible, p.price);
     sendJson(res, 201, { id: Number(lastInsertRowid) });
   } catch (error) { removePhoto(photo); throw error; }
 }
@@ -207,10 +225,26 @@ async function updateProduct(req, res, id) {
   const p = cleanProduct(body);
   const newPhoto = body.photo ? savePhoto(body.photo) : null;
   try {
-    db.prepare("UPDATE products SET name = ?, size = ?, brand = ?, category = ?, description = ?, visible = ?, card = ?, photo = ? WHERE id = ?")
-      .run(p.name, p.size, p.brand, p.category, p.description, p.visible, newPhoto || old.card, newPhoto || old.photo, id);
+    db.prepare("UPDATE products SET name = ?, size = ?, brand = ?, category = ?, description = ?, visible = ?, price = ?, card = ?, photo = ? WHERE id = ?")
+      .run(p.name, p.size, p.brand, p.category, p.description, p.visible, p.price, newPhoto || old.card, newPhoto || old.photo, id);
   } catch (error) { if (newPhoto) removePhoto(newPhoto); throw error; }
   if (newPhoto) removePhoto(old.photo);
+  sendJson(res, 200, { ok: true });
+}
+
+// Fiyat listesi: birden çok ürünün fiyatı tek seferde kaydedilir; biri hatalıysa hiçbiri değişmez.
+async function updatePrices(req, res) {
+  const { prices } = await readJson(req);
+  if (!Array.isArray(prices) || prices.length > 5000) throw new HttpError(400, "Geçersiz istek");
+  const changes = prices.map(({ id, price }) => {
+    const product = Number.isInteger(id) && getOne(id);
+    if (!product) throw new HttpError(404, "Listedeki bir ürün silinmiş. Sayfayı yenileyin.");
+    return [parsePrice(price, `“${product.name}${product.size ? ` (${product.size})` : ""}” ürününün`), id];
+  });
+  const update = db.prepare("UPDATE products SET price = ? WHERE id = ?");
+  db.exec("BEGIN");
+  try { for (const change of changes) update.run(...change); db.exec("COMMIT"); }
+  catch (error) { db.exec("ROLLBACK"); throw error; }
   sendJson(res, 200, { ok: true });
 }
 
@@ -235,6 +269,7 @@ async function handleApi(req, res, pathname) {
     if (req.method === "GET") return sendJson(res, 200, { products: listAll(), storageIsTemporary });
     if (req.method === "POST") return createProduct(req, res);
   }
+  if (pathname === "/api/fiyatlar" && req.method === "PUT") return updatePrices(req, res);
   const match = /^\/api\/urunler\/(\d{1,9})$/.exec(pathname);
   if (match && req.method === "PUT") return updateProduct(req, res, Number(match[1]));
   if (match && req.method === "DELETE") return deleteProduct(res, Number(match[1]));

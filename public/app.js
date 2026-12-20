@@ -12,6 +12,11 @@ function escapeHtml(value) {
   })[character]);
 }
 
+// Fiyat kuruş olarak gelir; boşsa ürünün fiyatı girilmemiştir.
+const formatPrice = kurus => new Intl.NumberFormat("tr-TR", {
+  style: "currency", currency: "TRY", minimumFractionDigits: kurus % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(kurus / 100);
+const hasPrice = item => Number.isInteger(item.price);
+
 const fullName = ({ brand, name, size }) => `${brand ? `${brand} ` : ""}${name}${size ? ` (${size})` : ""}`;
 
 function whatsappLink(message) {
@@ -25,6 +30,7 @@ function renderCard(item) {
     <span class="card-label">
       <span class="card-name">${escapeHtml(item.name)}</span>
       <span class="card-meta">${escapeHtml(meta)}</span>
+      ${hasPrice(item) ? `<span class="card-price">${formatPrice(item.price)}</span>` : ""}
     </span>
   </a></li>`;
 }
@@ -93,7 +99,9 @@ function showCatalog() {
 function showDetail(item) {
   const { id, name, size, brand, category, description } = item;
   document.title = `${[name, size].filter(Boolean).join(", ")} | La Vigne`;
-  const order = whatsappLink(`Merhaba, “${fullName(item)}” ürününü sipariş etmek istiyorum. Fiyat ve teslimat bilgisi alabilir miyim?`);
+  const order = whatsappLink(hasPrice(item)
+    ? `Merhaba, “${fullName(item)}” ürününü (${formatPrice(item.price)}) sipariş etmek istiyorum. Teslimat bilgisi alabilir miyim?`
+    : `Merhaba, “${fullName(item)}” ürününü sipariş etmek istiyorum. Fiyat ve teslimat bilgisi alabilir miyim?`);
   const facts = [["Marka", brand], [/\d/.test(size) ? "Net miktar" : "Boy / ambalaj", size], ["Kategori", category]].filter(([, value]) => value);
 
   // Önce aynı ürünün diğer boyları, sonra aynı kategoriden ürünler.
@@ -111,12 +119,13 @@ function showDetail(item) {
       </picture>
       <div class="detail-copy">
         <h1>${escapeHtml(name)}</h1>
+        ${hasPrice(item) ? `<p class="detail-price">${formatPrice(item.price)}</p>` : ""}
         ${description ? `<p class="detail-text">${escapeHtml(description)}</p>` : ""}
         <dl>${facts.map(([term, value]) => `<div><dt>${term}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>
         <div class="order">
           <a class="button button-primary" href="${escapeHtml(order)}" target="_blank" rel="noopener">WhatsApp’tan sipariş ver</a>
         </div>
-        <p class="detail-note">Fiyat ve teslimat bilgisini WhatsApp’tan paylaşıyoruz.</p>
+        <p class="detail-note">${hasPrice(item) ? "Teslimat bilgisini" : "Fiyat ve teslimat bilgisini"} WhatsApp’tan paylaşıyoruz.</p>
       </div>
     </article>
     ${related.length ? `<section class="shelf-group">

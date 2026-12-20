@@ -3,6 +3,12 @@ const NEW_CATEGORY = "__yeni__";
 let products = [];
 let editing = null;   // düzenlenen ürün; yeni üründe null
 let dirty = false;
+let view = "products";
+const priceChanges = new Map();  // ürün id → yazılan fiyat metni
+
+// Kuruşu ekranda gösterilecek metne çevirir: 12550 → "125,50", 125000 → "1.250".
+const formatPrice = kurus => kurus == null ? "" : new Intl.NumberFormat("tr-TR", {
+  minimumFractionDigits: kurus % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(kurus / 100);
 
 class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -46,6 +52,8 @@ async function load() {
   $("login").hidden = true;
   $("panel").hidden = false;
   renderList();
+  priceChanges.clear();
+  renderPrices();
 }
 
 const categoryNames = () => [...new Set(products.map(p => p.category))];
@@ -58,8 +66,7 @@ function element(tag, className, text) {
 }
 
 function renderList() {
-  const query = $("search").value.trim().toLocaleLowerCase("tr");
-  const matches = products.filter(p => [p.name, p.brand, p.size, p.category].join(" ").toLocaleLowerCase("tr").includes(query));
+  const matches = filteredProducts();
   const list = $("list");
   list.replaceChildren();
   if (!matches.length) {
@@ -79,7 +86,9 @@ function renderList() {
       image.loading = "lazy";
       const text = element("span", "row-text");
       text.append(element("span", "row-name", item.name), element("span", "row-meta", [item.brand, item.size].filter(Boolean).join(", ")));
-      row.append(image, text);
+      row.append(image, text, item.price == null
+        ? element("span", "row-price missing", "Fiyat yok")
+        : element("span", "row-price", `${formatPrice(item.price)} ₺`));
       if (!item.visible) row.append(element("span", "row-state", "Gizli"));
       row.addEventListener("click", () => openEditor(item));
       const li = element("li");
@@ -89,6 +98,92 @@ function renderList() {
     list.append(element("h2", "", category), ul);
   }
 }
+
+/* ---------- Fiyat listesi ---------- */
+
+function filteredProducts() {
+  const query = $("search").value.trim().toLocaleLowerCase("tr");
+  return products.filter(p => [p.name, p.brand, p.size, p.category].join(" ").toLocaleLowerCase("tr").includes(query));
+}
+
+function renderPrices() {
+  const list = $("price-list");
+  list.replaceChildren();
+  const matches = filteredProducts();
+  if (!matches.length) list.append(element("p", "empty", "Aramanıza uyan ürün yok."));
+  for (const category of categoryNames()) {
+    const items = matches.filter(p => p.category === category);
+    if (!items.length) continue;
+    list.append(element("h2", "", category));
+    for (const item of items) {
+      const row = element("div", "price-row");
+      const image = element("img");
+      image.src = item.card;
+      image.alt = "";
+      image.loading = "lazy";
+      const label = element("label", "", item.name);
+      label.htmlFor = `fiyat-${item.id}`;
+      const meta = [item.brand, item.size, item.visible ? "" : "sitede gizli"].filter(Boolean).join(", ");
+      if (meta) label.append(element("span", "", meta));
+      const wrap = element("div", "price-input");
+      const input = element("input");
+      Object.assign(input, { id: `fiyat-${item.id}`, inputMode: "decimal", maxLength: 16, autocomplete: "off" });
+      input.value = priceChanges.has(item.id) ? priceChanges.get(item.id) : formatPrice(item.price);
+      input.addEventListener("input", () => {
+        if (input.value.trim() === formatPrice(item.price)) priceChanges.delete(item.id);
+        else priceChanges.set(item.id, input.value);
+        row.classList.toggle("changed", priceChanges.has(item.id));
+        updatePriceStatus();
+      });
+      row.classList.toggle("changed", priceChanges.has(item.id));
+      const currency = element("span", "", "₺");
+      currency.ariaHidden = "true";
+      wrap.append(input, currency);
+      row.append(image, label, wrap);
+      list.append(row);
+    }
+  }
+  updatePriceStatus();
+}
+
+function updatePriceStatus() {
+  const count = priceChanges.size;
+  $("price-status").textContent = count ? `${count} üründe değişiklik var` : "Değişiklik yok";
+  $("save-prices").disabled = count === 0;
+}
+
+$("prices").addEventListener("submit", event => {
+  event.preventDefault();
+  $("price-error").textContent = "";
+  const prices = [...priceChanges].map(([id, price]) => ({ id, price }));
+  withBusy($("save-prices"), "Kaydediliyor…", async () => {
+    try {
+      await api("PUT", "/api/fiyatlar", { prices });
+      toast(`${prices.length} ürünün fiyatı kaydedildi.`);
+      await load();
+    } catch (error) {
+      if (error.status === 401) return showLogin("Oturumunuz kapandı. Tekrar giriş yapın.");
+      $("price-error").textContent = error.message;
+    }
+  });
+});
+
+function showView(next) {
+  if (next === view) return;
+  if (view === "prices" && priceChanges.size && !confirm("Kaydetmediğiniz fiyatlar silinsin mi?")) return;
+  if (view === "prices") { priceChanges.clear(); renderPrices(); }
+  view = next;
+  for (const tab of document.querySelectorAll("[data-view]")) {
+    if (tab.dataset.view === view) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
+  $("list").hidden = $("add").hidden = view !== "products";
+  $("prices").hidden = view !== "prices";
+  $("price-error").textContent = "";
+}
+
+for (const tab of document.querySelectorAll("[data-view]")) tab.addEventListener("click", () => showView(tab.dataset.view));
+window.addEventListener("beforeunload", event => { if (priceChanges.size) event.preventDefault(); });
 
 /* ---------- Fotoğraf kırpma ---------- */
 
@@ -192,6 +287,7 @@ function openEditor(item) {
   resetPhoto();
   $("editor-title").textContent = item ? "Ürünü düzenle" : "Ürün ekle";
   for (const key of ["name", "size", "brand", "description"]) $(key).value = item ? item[key] : "";
+  $("price").value = item ? formatPrice(item.price) : "";
   $("new-category").value = "";
   $("visible").checked = item ? item.visible : true;
   $("delete").hidden = !item;
@@ -242,6 +338,7 @@ $("product-form").addEventListener("submit", event => {
     size: $("size").value,
     brand: $("brand").value,
     description: $("description").value,
+    price: $("price").value,
     visible: $("visible").checked
   };
   const fail = (message, field) => { $("form-error").textContent = message; field.focus(); };
@@ -279,7 +376,8 @@ $("delete").addEventListener("click", () => {
 $("close").addEventListener("click", closeEditor);
 $("editor").addEventListener("cancel", event => { event.preventDefault(); closeEditor(); });
 $("add").addEventListener("click", () => openEditor(null));
-$("search").addEventListener("input", renderList);
+// Arama iki sekmede de çalışır; yazılmış ama kaydedilmemiş fiyatlar kaybolmaz.
+$("search").addEventListener("input", () => { renderList(); renderPrices(); });
 
 /* ---------- Giriş ve çıkış ---------- */
 

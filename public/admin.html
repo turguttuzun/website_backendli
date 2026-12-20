@@ -24,10 +24,14 @@
 
   <div id="panel" hidden>
     <header class="top">
-      <h1>Ürünler</h1>
+      <p class="top-name">La Vigne</p>
       <a href="/" target="_blank" rel="noopener">Siteyi aç</a>
       <button class="plain" id="logout" type="button">Çıkış</button>
     </header>
+    <nav class="tabs" aria-label="Panel bölümleri">
+      <button type="button" data-view="products" aria-current="page">Ürünler</button>
+      <button type="button" data-view="prices">Fiyat listesi</button>
+    </nav>
     <main class="list-page">
       <p class="warning" id="storage-warning" hidden>Kalıcı disk bağlı değil. Eklediğiniz ürünler bir sonraki yayında silinir. Railway’de projeye bir Volume ekleyin.</p>
       <div class="tools">
@@ -35,6 +39,15 @@
         <button class="primary" id="add" type="button">Ürün ekle</button>
       </div>
       <div id="list"></div>
+      <form id="prices" hidden novalidate>
+        <p class="hint">Fiyatı TL olarak yazın, örneğin 125 veya 125,50. Fiyatı boş bırakılan ürünlerde sitede fiyat görünmez; müşteri fiyatı WhatsApp’tan sorar.</p>
+        <div id="price-list"></div>
+        <div class="price-bar">
+          <p class="error" id="price-error" role="alert"></p>
+          <p id="price-status" aria-live="polite">Değişiklik yok</p>
+          <button class="primary" id="save-prices" type="submit" disabled>Fiyatları kaydet</button>
+        </div>
+      </form>
     </main>
     <p class="toast" id="toast" role="status"></p>
   </div>
@@ -69,6 +82,12 @@
           <div id="new-category-field" hidden>
             <label for="new-category">Yeni kategorinin adı</label>
             <input id="new-category" maxlength="50" autocomplete="off">
+          </div>
+
+          <label for="price">Fiyat <span>(TL, isteğe bağlı)</span></label>
+          <div class="price-input">
+            <input id="price" inputmode="decimal" maxlength="16" placeholder="Boş bırakılırsa fiyat gösterilmez" autocomplete="off">
+            <span aria-hidden="true">₺</span>
           </div>
 
           <label for="size">Boy veya gramaj <span>(isteğe bağlı)</span></label>
